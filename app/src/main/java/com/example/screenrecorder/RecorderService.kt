@@ -198,4 +198,21 @@ class RecorderService : Service() {
             this, 0, stopIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val startedAt = SimpleDateFormat("HH:mm:ss", Locale.getDef
+        val startedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(startTime))
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Идёт запись экрана")
+            .setContentText("Начато в $startedAt")
+            .setWhen(startTime)
+            .setUsesChronometer(true)
+            .setShowWhen(true)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPi)
+            .build()
+    }
+
+    override fun onDestroy() {
+        if (isRecording) stopRecording()
+        super.onDestroy()
+    }
+}
