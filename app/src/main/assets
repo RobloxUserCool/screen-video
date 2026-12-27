@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Запись экрана</title>
+<style>
+  :root {
+    --panel: #1a1a1e;
+    --chip: #2a2a30;
+    --text: #f2f2f4;
+    --muted: #8a8a93;
+    --rec: #ff3b3b;
+    --ease: cubic-bezier(.2,.8,.2,1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; }
+  button { outline: none; font: inherit; color: inherit; background: none; border: none; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .wrap {
+    position: fixed;
+    left: 0; top: 0;
+    touch-action: none;
+    cursor: grab;
+    animation: wrapFade .45s var(--ease);
+  }
+  .wrap.dragging { cursor: grabbing; }
+  @keyframes wrapFade { from { opacity: 0; } to { opacity: 1; } }
+
+  .panel {
+    height: 40px;
+    background: var(--panel);
+    border-radius: 999px;
+    padding: 3px 8px 3px 3px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.35);
+    animation: panelPop .45s var(--ease) both;
+  }
+  @keyframes panelPop {
+    from { opacity: 0; transform: translateY(12px) scale(.96); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .btn-rec {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--rec);
+    display: grid; place-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: transform .2s var(--ease), background .25s var(--ease);
+  }
+  .btn-rec:active { transform: scale(.88); }
+  .btn-rec .icon {
+    width: 12px; height: 12px;
+    background: #fff;
+    border-radius: 2px;
+    transition: border-radius .3s var(--ease), width .3s var(--ease), height .3s var(--ease);
+  }
+  .btn-rec.idle .icon { border-radius: 50%; width: 11px; height: 11px; }
+
+  .info { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .timer { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .started { font-size: 11px; color: var(--muted); }
+
+  .btn-gear {
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    color: var(--muted);
+    cursor: pointer;
+    transition: transform .4s var(--ease), background .25s var(--ease), color .25s var(--ease);
+  }
+  .btn-gear:active { transform: scale(.85); background: var(--chip); }
+  .btn-gear.open { transform: rotate(60deg); color: var(--text); }
+  .btn-gear svg { width: 18px; height: 18px; }
+
+  .menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 8px);
+    width: 230px;
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 12px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.45);
+    transform-origin: top left;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px) scale(.92);
+    transition: opacity .25s var(--ease), transform .35s var(--ease), visibility 0s linear .35s;
+  }
+  .menu.open {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+    transition: opacity .25s var(--ease), transform .35s var(--ease), visibility 0s;
+  }
+  .menu-label { font-size: 11px; color: var(--muted); margin: 6px 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    background: var(--chip);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform .2s var(--ease), background .25s var(--ease), color .25s var(--ease);
+  }
+  .chip:active { transform: scale(.92); }
+  .chip.on { background: var(--rec); color: #fff; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 8px;
+    transform: translateX(-50%) translateY(8px);
+    background: var(--panel); padding: 8px 14px; border-radius: 12px;
+    font-size: 13px; opacity: 0;
+    transition: opacity .35s var(--ease), transform .35s var(--ease);
+    pointer-events: none; white-space: nowrap; z-index: 20;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="wrap" id="wrap">
+  <div class="panel">
+    <button class="btn-rec idle" id="btn" aria-label="Запуск и остановка записи">
+      <span class="icon"></span>
+    </button>
+    <div class="info">
+      <span class="timer" id="timer">00:00</span>
+      <span class="started" id="started"></span>
+    </div>
+    <button class="btn-gear" id="gear" aria-label="Настройки">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="menu" id="menu">
+    <div class="menu-label">Кадры в секунду</div>
+    <div class="chips">
+      <button class="chip" data-fps="30">30</button>
+      <button class="chip" data-fps="60">60</button>
+    </div>
+    <div class="menu-label">Звук</div>
+    <div class="chips">
+      <button class="chip" data-audio="off">Отключен</button>
+      <button class="chip" data-audio="mic">Устройство</button>
+      <button class="chip" data-audio="sys">Динамик</button>
+      <button class="chip" data-audio="all">Все</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const wrap = $('wrap'), btn = $('btn'), timerEl = $('timer'), startedEl = $('started');
+  const gear = $('gear'), menu = $('menu'), toast = $('toast');
+  const hasNative = typeof window.Native !== 'undefined';
+
+  const settings = Object.assign(
+    { fps: 60, audio: 'all' },
+    (() => { try { return JSON.parse(localStorage.getItem('recSettings')) || {}; } catch (_) { return {}; } })()
+  );
+
+  let menuOpen = false, recording = false, tickId = null, startTime = 0;
+  let dragging = false, moved = false, lastX = 0, lastY = 0, sx = 0, sy = 0;
+
+  const pad = n => String(n).padStart(2, '0');
+  const fmtDuration = ms => {
+    const s = Math.floor(ms / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+  };
+  const fmtClock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem('recSettings', JSON.stringify(settings)); } catch (_) {}
+    if (hasNative) Native.saveSettings(settings.fps, settings.audio);
+  }
+
+  function refreshChips() {
+    document.querySelectorAll('[data-fps]').forEach(c =>
+      c.classList.toggle('on', Number(c.dataset.fps) === settings.fps));
+    document.querySelectorAll('[data-audio]').forEach(c =>
+      c.classList.toggle('on', c.dataset.audio === settings.audio));
+  }
+
+  document.querySelectorAll('[data-fps]').forEach(c => c.addEventListener('click', e => {
+    e.stopPropagation();
+    settings.fps = Number(c.dataset.fps);
+    saveSettings(); refreshChips();
+  }));
+  document.querySelectorAll('[data-audio]').forEach(c => c.addEventListener('click', e => {
+    e.stopPropagation();
+    settings.audio = c.dataset.audio;
+    saveSettings(); refreshChips();
+  }));
+
+  function setMenu(open) {
+    menuOpen = open;
+    menu.classList.toggle('open', open);
+    gear.classList.toggle('open', open);
+    if (open) refreshChips();
+    if (hasNative) Native.setMenuOpen(open);
+  }
+
+  gear.addEventListener('click', e => {
+    e.stopPropagation();
+    if (moved || recording) return;
+    setMenu(!menuOpen);
+  });
+  menu.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => { if (menuOpen) setMenu(false); });
+
+  // Перетаскивание всего блока: двигает окно через нативную часть
+  wrap.addEventListener('pointerdown', e => {
+    if (e.target.closest('.chip')) return;
+    dragging = true;
+    moved = false;
+    sx = lastX = e.clientX;
+    sy = lastY = e.clientY;
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) > 5) {
+      moved = true;
+      wrap.classList.add('dragging');
+      wrap.setPointerCapture(e.pointerId);
+    }
+    if (!moved) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (hasNative) Native.moveBy(dx, dy);
+  });
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    wrap.classList.remove('dragging');
+  }
+  wrap.addEventListener('pointerup', endDrag);
+  wrap.addEventListener('pointercancel', endDrag);
+
+  function tick() { timerEl.textContent = fmtDuration(Date.now() - startTime); }
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (moved) { moved = false; return; }
+    if (menuOpen) setMenu(false);
+    if (recording) {
+      if (hasNative) Native.stop();
+    } else if (hasNative) {
+      Native.start();
+    } else {
+      showToast('Запись работает только в приложении');
+    }
+  });
+
+  // Вызывает нативная часть: ms — время старта записи (мс), on — идёт запись или нет
+  window.onRec = function (on, ms) {
+    recording = on;
+    clearInterval(tickId);
+    if (on) {
+      startTime = ms;
+      startedEl.textContent = 'с ' + fmtClock(new Date(ms));
+      timerEl.textContent = '00:00';
+      tickId = setInterval(tick, 250);
+      btn.classList.remove('idle');
+    } else {
+      timerEl.textContent = '00:00';
+      startedEl.textContent = '';
+      btn.classList.add('idle');
+    }
+    if (menuOpen) setMenu(false);
+  };
+
+  if (hasNative) Native.saveSettings(settings.fps, settings.audio);
+  refreshChips();
+})();
+</script>
+</body>
+</html>
