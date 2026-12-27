@@ -74,7 +74,6 @@ class RecorderService : Service() {
             val proj = mpm.getMediaProjection(code, data)
             projection = proj
 
-            // На Android 14 обязательно регистрировать callback до createVirtualDisplay
             proj.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopRecording()
@@ -125,6 +124,7 @@ class RecorderService : Service() {
             )
             r.start()
             isRecording = true
+            FloatingService.setRecording(true)
         } catch (e: Exception) {
             Toast.makeText(this, "Не удалось начать запись", Toast.LENGTH_SHORT).show()
             stopRecording()
@@ -136,6 +136,7 @@ class RecorderService : Service() {
         if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
 
     private fun stopRecording() {
+        FloatingService.setRecording(false)
         if (!isRecording) {
             stopSelf()
             return
@@ -197,21 +198,4 @@ class RecorderService : Service() {
             this, 0, stopIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val startedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(startTime))
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Идёт запись экрана")
-            .setContentText("Начато в $startedAt")
-            .setWhen(startTime)
-            .setUsesChronometer(true)
-            .setShowWhen(true)
-            .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopPi)
-            .build()
-    }
-
-    override fun onDestroy() {
-        if (isRecording) stopRecording()
-        super.onDestroy()
-    }
-}
+        val startedAt = SimpleDateFormat("HH:mm:ss", Locale.getDef
