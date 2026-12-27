@@ -85,6 +85,12 @@ class RecorderService : Service() {
             val height = metrics.heightPixels / 2 * 2
             val dpi = metrics.densityDpi
 
+            val recPrefs = getSharedPreferences("rec_settings", MODE_PRIVATE)
+            val audioMode = recPrefs.getString("audio", "all") ?: "all"
+            val fps = recPrefs.getInt("fps", 60)
+            val hasMic = audioMode != "off" &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
             val name = "rec_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, name)
@@ -99,8 +105,6 @@ class RecorderService : Service() {
             outputUri = uri
             pfd = contentResolver.openFileDescriptor(uri, "w")
 
-            val hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
             val r = createRecorder()
             if (hasMic) r.setAudioSource(MediaRecorder.AudioSource.MIC)
             r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
@@ -112,7 +116,7 @@ class RecorderService : Service() {
                 r.setAudioEncodingBitRate(192000)
             }
             r.setVideoSize(width, height)
-            r.setVideoFrameRate(60)
+            r.setVideoFrameRate(fps)
             r.setVideoEncodingBitRate(16_000_000)
             r.prepare()
             recorder = r
